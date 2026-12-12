@@ -1,7 +1,6 @@
 package com.yunx.app.data.security
 
 import com.yunx.app.AppContext
-import com.yunx.app.data.prefs.SettingsRepository
 import com.yunx.app.util.DiagnosticLog
 import com.yunx.app.util.Log
 import java.io.File
@@ -30,7 +29,7 @@ internal class FileCredentialCipher : CredentialCipher {
 
     private val key: SecretKeySpec by lazy {
         val keyFile = DbKeyStore.keyFile(AppContext.dbDir, AppContext.dataDir)
-        val level = DbEncryptionLevel.fromId(SettingsRepository().dbEncryptionLevel)
+        val level = DbEncryptionManager.currentLevel()
         val bytes = loadKeyWithRetry(keyFile, level)
         require(bytes.size == 32) { "invalid credential key file" }
         SecretKeySpec(bytes, "AES")

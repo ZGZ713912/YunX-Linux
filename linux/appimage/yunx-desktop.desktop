@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=YunX Desktop
+Name[zh_CN]=云析桌面版
+Comment=Share-link parser and download manager
+Comment[zh_CN]=分享链接解析与下载管理
+Exec=YunX-Desktop
+Icon=yunx-desktop
+Terminal=false
+Categories=Network;FileTransfer;

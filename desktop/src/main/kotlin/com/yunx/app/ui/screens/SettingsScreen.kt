@@ -347,7 +347,7 @@ fun SettingsScreen(
             icon = Icons.Outlined.Minimize,
             title = "关闭窗口时",
             description = when (closeBehavior) {
-                SettingsRepository.CLOSE_BEHAVIOR_TRAY -> "最小化到系统托盘（下载继续）"
+                SettingsRepository.CLOSE_BEHAVIOR_TRAY -> if (com.yunx.app.util.WindowsTitleBar.isWindows) "最小化到系统托盘（下载继续）" else "最小化窗口（下载继续）"
                 SettingsRepository.CLOSE_BEHAVIOR_EXIT -> "直接退出应用"
                 else -> "每次询问（默认）"
             },
@@ -1164,7 +1164,7 @@ fun SettingsScreen(
             val options = listOf(
                 SettingsRepository.CLOSE_BEHAVIOR_ASK to "每次询问",
                 SettingsRepository.CLOSE_BEHAVIOR_EXIT to "直接退出应用",
-                SettingsRepository.CLOSE_BEHAVIOR_TRAY to "最小化到系统托盘"
+                SettingsRepository.CLOSE_BEHAVIOR_TRAY to if (com.yunx.app.util.WindowsTitleBar.isWindows) "最小化到系统托盘" else "最小化窗口"
             )
             Column {
                 options.forEach { (value, label) ->

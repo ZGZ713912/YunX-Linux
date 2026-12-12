@@ -75,10 +75,11 @@ fun CloseConfirmDialog(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
 
+                val minimizeLabel = if (com.yunx.app.util.WindowsTitleBar.isWindows) "最小化到系统托盘" else "最小化窗口"
                 val options = if (hasActiveDownloads) {
-                    listOf(CloseChoice.TRAY to "最小化到系统托盘（继续下载）", CloseChoice.EXIT to "仍然退出（停止下载）")
+                    listOf(CloseChoice.TRAY to "$minimizeLabel（继续下载）", CloseChoice.EXIT to "仍然退出（停止下载）")
                 } else {
-                    listOf(CloseChoice.EXIT to "退出应用", CloseChoice.TRAY to "最小化到系统托盘")
+                    listOf(CloseChoice.EXIT to "退出应用", CloseChoice.TRAY to minimizeLabel)
                 }
 
                 options.forEach { (choice, label) ->

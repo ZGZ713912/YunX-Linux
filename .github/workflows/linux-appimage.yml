@@ -1,0 +1,45 @@
+name: Linux AppImage
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  appimage:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-linux-appimage-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties', 'gradle.properties', '**/*.gradle.kts') }}
+      - name: Install Linux smoke-test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y file xvfb xauth xdotool desktop-file-utils libgtk-3-0 libnss3 libgbm1 libasound2 fonts-noto-cjk
+      - name: Run tests and build AppImage
+        run: |
+          desktop-file-validate linux/appimage/yunx-desktop.desktop
+          ./appimage-package.sh :desktop:test
+      - name: Launch packaged app without FUSE
+        run: xvfb-run -a bash linux/appimage/smoke-test.sh release/*.AppImage
+      - name: Upload AppImage and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: YunX-Desktop-Linux-x86_64
+          path: |
+            release/*.AppImage
+            release/*.AppImage.sha256
+          if-no-files-found: error
+          compression-level: 0

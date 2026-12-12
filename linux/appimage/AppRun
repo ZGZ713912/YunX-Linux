@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+appdir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+export YUNX_APPIMAGE=1
+exec "$appdir/usr/bin/YunX-Desktop" "$@"

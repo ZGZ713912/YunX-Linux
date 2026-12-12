@@ -6,6 +6,13 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val hostOs = System.getProperty("os.name").lowercase()
+val windowsBuild = hostOs.startsWith("windows")
+val linuxBuild = hostOs == "linux"
+if (linuxBuild) {
+    require(System.getProperty("os.arch") in setOf("amd64", "x86_64")) { "Linux builds currently support x86_64 only" }
+}
+
 dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
@@ -28,19 +35,18 @@ dependencies {
     // Room -> 纯 JDBC SQLite
     // ★ 用裁剪后的本地 jar：官方包 13.6 MB，含六个平台的原生库，本项目只跑 Windows。
     //   只保留 org/sqlite/native/Windows（x86/x86_64/arm/arm64），其余代码与 META-INF 原样保留。
-    implementation(files("libs/sqlite-jdbc-3.47.1.0-win.jar"))
+    if (linuxBuild) implementation("org.xerial:sqlite-jdbc:3.47.1.0")
+    else implementation(files("libs/sqlite-jdbc-3.47.1.0-win.jar"))
     // Android 内置 org.json 的 JVM 等价物
     implementation("org.json:json:20240303")
     // 主题种子色（material-color-utilities 无公开仓库坐标；从 material 1.14.0 AAR 解包 classes.jar 本地引入）
     implementation(files("libs/material-color-utilities-1.0.0.jar"))
 
     // JavaFX MediaView 播放器（M6）：JFXPanel 经 SwingPanel 嵌入 Compose。
-    // 版本跟随 jvmToolchain(17)；发布目标只有 Windows，直接用 :win classifier（jar 内含原生库，
-    // 首次运行由 JavaFX 自动解到用户目录缓存，jpackage 无需额外处理）
-    implementation("org.openjfx:javafx-base:17.0.13:win")
-    implementation("org.openjfx:javafx-graphics:17.0.13:win")
-    implementation("org.openjfx:javafx-media:17.0.13:win")
-    implementation("org.openjfx:javafx-swing:17.0.13:win")
+    val javafxPlatform = if (linuxBuild) "linux" else "win"
+    for (module in listOf("base", "graphics", "media", "swing")) {
+        implementation("org.openjfx:javafx-$module:17.0.13:$javafxPlatform")
+    }
 
     // GFM Markdown 渲染（README / 更新说明）。注意：必须停留在 0.33.x ——
     // 0.34.0 起改用 Compose 1.8+ 的 BasicText 签名（含 TextAutoSize），与项目锁定的
@@ -71,7 +77,8 @@ dependencies {
     //   发布包不随带这个 120MB 的 jar，改由打包脚本用 JcefNativesPacker 重打成
     //   app\jcef-natives.tar.gz（裁剪语言包），首次使用时由 JcefNativesInstaller 解开。
     //   见 portable-package.ps1 [2c/5] 与 ui/jcef/JcefNativesInstaller.kt。
-    implementation("me.friwi:jcef-natives-windows-amd64:jcef-1770317+cef-132.3.1+g144febe+chromium-132.0.6834.83")
+    val jcefPlatform = if (linuxBuild) "linux" else "windows"
+    runtimeOnly("me.friwi:jcef-natives-$jcefPlatform-amd64:jcef-1770317+cef-132.3.1+g144febe+chromium-132.0.6834.83")
 
     // tar.gz 读写：CEF 原生库发布包（打包期重打成 gzip，运行期自解包）
     // jcefmaven 已传递引入 commons-compress，这里显式声明版本以保证稳定
@@ -132,13 +139,18 @@ kotlin.sourceSets["main"].kotlin.srcDir(generateAppVersion)
 // 这里把它作为资源塞进 jar 的 yunx\ 前缀；运行期由 util/PositionPicker.kt 释放到 %TEMP% 再执行，
 // 因此发布包目录里不再出现这个原生 exe。（文件不存在时 from() 会静默跳过）
 tasks.named<ProcessResources>("processResources") {
-    val pickerExe = rootProject.layout.projectDirectory.file("build/YunX-PositionPicker.exe")
-    from(pickerExe) { into("yunx") }
+    if (windowsBuild) {
+        val pickerExe = rootProject.layout.projectDirectory.file("build/YunX-PositionPicker.exe")
+        from(pickerExe) { into("yunx") }
+    }
 }
 
 tasks.withType<Test> {
     useJUnit()
     jvmArgs("-Dfile.encoding=UTF-8", "-Dsun.jnu.encoding=UTF-8")
+    val dataDir = temporaryDir.resolve("yunx-data")
+    environment("YUNX_DESKTOP_DATA_DIR", dataDir.absolutePath)
+    systemProperty("java.util.prefs.userRoot", temporaryDir.resolve("prefs").absolutePath)
 }
 
 // 本机工作目录含非 ASCII 字符时，Gradle 测试 worker 的 classpath 传递会乱码（测试类 ClassNotFound），
@@ -203,6 +215,7 @@ fun findMsvcVcvars(): File? {
 }
 
 val compileDarkMode by tasks.registering(Exec::class) {
+    onlyIf { windowsBuild }
     val vcvars = findMsvcVcvars()
     inputs.file(darkModeSrc)
     outputs.file(darkModeOut)
@@ -229,9 +242,11 @@ val compileDarkMode by tasks.registering(Exec::class) {
 
 // 开发运行（:desktop:run）时把 DLL 目录并入 java.library.path，并保留 JDK bin（jawt 等原生库）
 tasks.withType<JavaExec> {
-    dependsOn(compileDarkMode)
-    val jvmBin = File(System.getProperty("java.home"), "bin").absolutePath
-    systemProperty("java.library.path", "${nativeOutDir.absolutePath};$jvmBin")
+    if (windowsBuild) {
+        dependsOn(compileDarkMode)
+        val jvmBin = File(System.getProperty("java.home"), "bin").absolutePath
+        systemProperty("java.library.path", "${nativeOutDir.absolutePath};$jvmBin")
+    }
 }
 
 // 收集运行时依赖 jar 路径（供便携版 app-image 打包）
@@ -261,12 +276,16 @@ compose.desktop {
     application {
         mainClass = "com.yunx.app.MainKt"
         nativeDistributions {
-            targetFormats(TargetFormat.Exe)
+            if (windowsBuild) targetFormats(TargetFormat.Exe)
             // sqlite-jdbc 通过反射加载 java.sql.Driver，jlink 自动检测不到，必须显式声明；
             // jdk.httpserver 是视频预览的本地回环代理（com.sun.net.httpserver），
             // jdk.unsupported.desktop 是 JavaFX 与 Swing 互操作（JFXPanel 里的 jdk.swing.interop）——
             // 两者 jdeps 都探测不到，漏了它们安装包里的预览会一律失败（无法预览 / 播放器初始化失败）
             modules("java.sql", "java.naming", "jdk.httpserver", "jdk.unsupported.desktop")
+            if (linuxBuild) {
+                // 保留反射、JNI、TLS 与认证所需模块，先保证 Linux 打包运行时完整。
+                includeAllModules = true
+            }
             // 每用户安装（%LOCALAPPDATA%\Programs），无需管理员权限
             windows {
                 perUserInstall = true

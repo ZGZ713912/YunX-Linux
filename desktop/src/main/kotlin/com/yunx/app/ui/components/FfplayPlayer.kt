@@ -313,9 +313,13 @@ private fun FfplayUnavailablePanel(onInstalled: () -> Unit) {
             style = MaterialTheme.typography.titleMedium
         )
         Spacer(Modifier.height(8.dp))
+        val windows = FfplayManager.isWindows()
         Text(
-            text = "在线预览（边下边播）需要 ffplay。可一键下载 FFmpeg 精简版到本应用私有目录，" +
-                "不会改动系统环境变量。",
+            text = if (windows) {
+                "在线预览需要 ffplay。可一键下载 FFmpeg 精简版，不会改动系统环境变量。"
+            } else {
+                "请通过发行版安装 FFmpeg，并确认 ffplay 在 PATH 中。"
+            },
             color = Color(0xFF9E9E9E),
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center
@@ -342,7 +346,7 @@ private fun FfplayUnavailablePanel(onInstalled: () -> Unit) {
             )
             Spacer(Modifier.height(8.dp))
             TextButton(onClick = { job?.cancel() }) { Text("取消下载") }
-        } else {
+        } else if (windows) {
             Button(onClick = {
                 message = null
                 downloading = true
@@ -365,6 +369,8 @@ private fun FfplayUnavailablePanel(onInstalled: () -> Unit) {
                     }
                 }
             }) { Text("下载 FFmpeg 精简版") }
+        } else {
+            Button(onClick = onInstalled) { Text("重新检测") }
         }
         message?.let {
             Spacer(Modifier.height(8.dp))
@@ -376,7 +382,7 @@ private fun FfplayUnavailablePanel(onInstalled: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
         Text(
-            text = "也可以自行安装 FFmpeg（或把 ffplay.exe 所在目录加入 PATH）后重新打开预览。",
+            text = "也可以自行安装 FFmpeg，将 ffplay 所在目录加入 PATH，再重新打开预览。",
             color = Color(0xFF6E6E6E),
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center

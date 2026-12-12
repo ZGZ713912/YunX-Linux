@@ -4,6 +4,7 @@ import com.yunx.app.AppContext
 import com.yunx.app.data.download.DownloadPlatform
 import com.yunx.app.data.prefs.SettingsRepository
 import com.yunx.app.util.Log
+import com.yunx.app.util.WindowsTitleBar
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,6 +17,8 @@ import org.json.JSONObject
 import java.io.File
 import java.net.Proxy
 import java.net.ServerSocket
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipInputStream
 
@@ -63,7 +66,7 @@ object GopeedEngine {
 
     private const val TAG = "GopeedEngine"
     private const val DIR_NAME = "gopeed"
-    private const val EXE_NAME = "gopeed.exe"
+    private val executableName get() = if (WindowsTitleBar.isWindows) "gopeed.exe" else "gopeed"
     private const val BIN_DIR_NAME = "bin"
 
     /** 引擎 HTTP 协议的默认 UA（与 gopeed 自带默认一致）：任务未自带 UA 时使用，避免空 UA 被 CDN 限速 */
@@ -118,7 +121,7 @@ object GopeedEngine {
     private val settings: SettingsRepository by lazy { SettingsRepository() }
 
     /** 内核可执行文件 */
-    fun exeFile(): File = File(File(engineDir(), BIN_DIR_NAME), EXE_NAME)
+    fun exeFile(): File = File(File(engineDir(), BIN_DIR_NAME), executableName)
 
     /** 引擎存储目录（bolt 数据库） */
     private fun storageDir(): File = File(engineDir(), "storage")
@@ -145,38 +148,44 @@ object GopeedEngine {
 
     /**
      * 从内核压缩包 / 可执行文件导入内核，支持：
-     * - `.zip`（官方 `gopeed-web-<ver>-windows-amd64.zip`）：在包内按名找 `gopeed.exe`（任意层级）；
-     * - `.exe`：直接作为内核拷入。
-     * 导入前会先停掉正在运行的引擎（否则 exe 被占用、写入失败）。
+     * 支持对应平台的官方 Web ZIP 和裸可执行文件。先完整校验，再停机替换旧内核。
      * @return 安装后的内核文件
      */
     fun installFromArchive(archive: File): File {
         require(archive.isFile) { "内核文件不存在：${archive.absolutePath}" }
-        // 运行中的老内核必须先停：Windows 上正在执行的 exe 无法被覆盖
-        if (_state.value == State.RUNNING) stop()
         val target = exeFile()
         target.parentFile?.mkdirs()
-
-        val name = archive.name.lowercase()
-        if (name.endsWith(".zip")) {
-            var found = false
-            ZipInputStream(archive.inputStream().buffered()).use { zip ->
-                var entry = zip.nextEntry
-                while (entry != null) {
-                    val entryName = entry.name.replace('\\', '/')
-                    if (!entry.isDirectory && entryName.substringAfterLast('/').equals(EXE_NAME, ignoreCase = true)) {
-                        target.outputStream().buffered().use { out -> zip.copyTo(out) }
-                        found = true
-                        break
+        val staged = File.createTempFile("gopeed-", ".tmp", target.parentFile)
+        try {
+            if (archive.extension.equals("zip", ignoreCase = true)) {
+                val found = ZipInputStream(archive.inputStream().buffered()).use { zip ->
+                    var entry = zip.nextEntry
+                    while (entry != null) {
+                        val name = entry.name.replace('\\', '/').substringAfterLast('/')
+                        if (!entry.isDirectory && name.equals(executableName, ignoreCase = true)) {
+                            staged.outputStream().buffered().use { zip.copyTo(it) }
+                            return@use true
+                        }
+                        entry = zip.nextEntry
                     }
-                    entry = zip.nextEntry
+                    false
                 }
+                require(found) { "压缩包里没有找到 $executableName，请使用当前平台的 Gopeed Web 包" }
+            } else {
+                archive.copyTo(staged, overwrite = true)
             }
-            if (!found) {
-                throw IllegalStateException("压缩包里没有找到 $EXE_NAME（请使用 Gopeed 官方 windows-amd64 包）")
+            if (!WindowsTitleBar.isWindows) {
+                val header = staged.inputStream().use { it.readNBytes(20) }
+                require(header.size == 20 &&
+                    header.copyOfRange(0, 6).contentEquals(byteArrayOf(0x7f, 0x45, 0x4c, 0x46, 2, 1)) &&
+                    header[18] == 0x3e.toByte() && header[19] == 0.toByte()
+                ) { "请选择 Linux x86_64 的 Gopeed Web 内核" }
+                check(staged.setExecutable(true, true)) { "无法给 Gopeed 内核设置执行权限" }
             }
-        } else {
-            archive.copyTo(target, overwrite = true)
+            if (_state.value == State.RUNNING) stop()
+            Files.move(staged.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            staged.delete()
         }
         lastError = null
         _state.value = State.INSTALLED

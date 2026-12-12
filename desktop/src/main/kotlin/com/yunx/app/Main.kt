@@ -276,6 +276,7 @@ fun main(args: Array<String>) {
             }
             // 系统托盘：JNA 调 Win32 TrackPopupMenu（原生菜单，中文正常，暗色跟随系统）
             androidx.compose.runtime.LaunchedEffect(Unit) {
+                if (!osName.startsWith("windows")) return@LaunchedEffect
                 TrayManager.loadTrayIcon()?.let { icon ->
                     TrayManager.install(
                         image = icon,
@@ -312,9 +313,13 @@ fun main(args: Array<String>) {
                         if (w != null) WindowFx.fadeOutThen(w) { exitApplication() }
                         else exitApplication()
                     },
-                    onMinimizeToTray = {
+                    onMinimizeToTray = minimize@{
                         // 记录当前窗口位置，再隐藏（下次启动「上次关闭位置」可还原）
                         saveWindowPosition(mainWindow)
+                        if (!osName.startsWith("windows")) {
+                            mainWindow?.let { it.extendedState = it.extendedState or java.awt.Frame.ICONIFIED }
+                            return@minimize
+                        }
                         // 隐藏窗口前先抑制关闭请求，避免 Compose 把 hide 当作 close 重跑逻辑
                         suppressCloseRequest = true
                         mainWindow?.isVisible = false

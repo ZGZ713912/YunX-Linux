@@ -3,6 +3,7 @@ package com.yunx.app.data.update
 import com.yunx.app.APP_VERSION
 import com.yunx.app.data.network.HttpClients
 import com.yunx.app.util.Log
+import com.yunx.app.util.WindowsTitleBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -48,6 +49,9 @@ object UpdateChecker {
         /** 发布说明里的「最低强制更新版本」（如 v1.3.0）；没写/为空 = 不强制 */
         val minMandatoryVersion: String? = null
     ) {
+        fun appImageAsset(): Asset? = assets.firstOrNull {
+            it.name.endsWith("-x86_64.AppImage", ignoreCase = true)
+        }
 
         /**
          * 当前版本是否需要**强制更新**（不更新就不能继续使用）。
@@ -57,6 +61,7 @@ object UpdateChecker {
          * （老用户、过旧版本都不拦，避免把人锁死在没法升级的版本上）。
          */
         fun isMandatoryFor(currentVersion: String): Boolean {
+            if (!WindowsTitleBar.isWindows && appImageAsset() == null) return false
             if (!mandatory) return false
             val min = minMandatoryVersion?.trim()?.takeIf { it.isNotEmpty() } ?: return false
             return compareVersions(currentVersion, min) >= 0 &&

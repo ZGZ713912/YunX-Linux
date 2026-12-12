@@ -43,6 +43,7 @@ object DesktopActions {
     fun openFile(path: String): Boolean {
         val file = File(path)
         if (!file.exists()) return false
+        if (!WindowsTitleBar.isWindows) return openWithXdg(file)
         return runCatching {
             java.awt.Desktop.getDesktop().open(file)
             true
@@ -62,6 +63,7 @@ object DesktopActions {
     fun revealFile(path: String): Boolean {
         val file = File(path)
         if (!file.exists()) return false
+        if (!WindowsTitleBar.isWindows) return openWithXdg(if (file.isDirectory) file else file.absoluteFile.parentFile)
         if (WindowsTitleBar.isWindows) {
             // 返回 HINSTANCE：> 32 表示成功（<= 32 是错误码），失败再退回命令行方式
             val ret = runCatching {
@@ -82,11 +84,17 @@ object DesktopActions {
     fun openDirectory(path: String): Boolean {
         val dir = File(path)
         if (!dir.isDirectory && !dir.mkdirs()) return false
+        if (!WindowsTitleBar.isWindows) return openWithXdg(dir)
         return runCatching {
             ProcessBuilder("explorer.exe", dir.absolutePath).start()
             true
         }.getOrDefault(false)
     }
+
+    private fun openWithXdg(file: File): Boolean = runCatching {
+        ProcessBuilder("xdg-open", file.absolutePath).start()
+        true
+    }.getOrDefault(false)
 
     /**
      * 把主窗口拉到前台（托盘「显示主窗口」、剪贴板弹窗点「打开」共用）。

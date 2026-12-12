@@ -209,7 +209,8 @@ fun DownloadEngineScreen(
             val path = withContext(Dispatchers.IO) {
                 DesktopActions.pickFile(
                     filters = listOf(
-                        "Gopeed 内核 (*.zip;*.exe)" to "*.zip;*.exe",
+                        if (FfplayManager.isWindows()) "Gopeed 内核 (*.zip;*.exe)" to "*.zip;*.exe"
+                        else "Gopeed Web 压缩包 (*.zip)" to "*.zip",
                         "所有文件 (*.*)" to "*.*"
                     )
                 )
@@ -573,8 +574,11 @@ fun DownloadEngineScreen(
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "影响解析页的在线预览与哔哩哔哩等分轨视频的合轨。FFplay 由 FFmpeg 精简版提供，" +
-                            "不随安装包发布，需要在这里下载；本机已装 FFmpeg（PATH / 常见目录）时会自动命中。",
+                        text = if (FfplayManager.isWindows()) {
+                            "影响解析页的在线预览与分轨视频合轨。本机已安装 FFmpeg 时会自动使用，也可以在这里下载。"
+                        } else {
+                            "Linux 从 PATH 检测 ffplay 和 ffmpeg。请通过发行版安装 FFmpeg；FFplay 使用独立播放窗口。"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -603,7 +607,7 @@ fun DownloadEngineScreen(
                     }
 
                     Spacer(Modifier.height(10.dp))
-                    KeyValueRow("FFplay 状态", ffplayPath ?: "未检测到（可下载 FFmpeg 精简版，约 50–90MB）")
+                    KeyValueRow("FFplay 状态", ffplayPath ?: "未检测到")
 
                     Spacer(Modifier.height(14.dp))
                     if (ffmpegDownloading) {
@@ -634,7 +638,7 @@ fun DownloadEngineScreen(
                             )
                             TextButton(onClick = { ffmpegJob?.cancel() }) { Text("取消下载") }
                         }
-                    } else {
+                    } else if (FfplayManager.isWindows()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically

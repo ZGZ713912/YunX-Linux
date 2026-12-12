@@ -17,7 +17,8 @@ object DbEncryptionManager {
 
     /** 当前档位（读偏好；缺失/非法值一律回落到「普通」） */
     fun currentLevel(): DbEncryptionLevel =
-        DbEncryptionLevel.fromId(SettingsRepository().dbEncryptionLevel)
+        DbEncryptionLevel.fromId(SettingsRepository().dbEncryptionLevel).takeIf { it.isSupported }
+            ?: DbEncryptionLevel.NORMAL
 
     /**
      * **实际**生效的档位（UI 与提示都应该看这个）：
@@ -51,7 +52,7 @@ object DbEncryptionManager {
      * @return 实际的旧档位（新装/尚无密钥文件时为 null），供 UI 提示
      */
     fun switchTo(target: DbEncryptionLevel): Result<DbEncryptionLevel?> = runCatching {
-        require(target.isSupported) { "「${target.label}」档需要 SQLCipher 原生库，暂未支持" }
+        require(target.isSupported) { "当前系统不支持「${target.label}」档" }
         val settings = SettingsRepository()
         val previous = DbEncryptionLevel.fromId(settings.dbEncryptionLevel)
         val file = keyFile()

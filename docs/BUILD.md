@@ -2,7 +2,30 @@
 
 > 概览见 [README](../README.md)
 
-## 环境要求
+## Linux AppImage
+
+Linux 版提供单文件 **x86_64 AppImage**，内含 Java 17 运行时，不需要另装 Java 或 Gradle。以 Ubuntu 22.04 为构建基线，面向 Arch、Ubuntu、Debian、Fedora 等使用 glibc 的桌面发行版；不支持 ARM64、Alpine（musl）或无图形会话的环境。Wayland 桌面需要 XWayland。
+
+```bash
+chmod +x YunX-Desktop-*-x86_64.AppImage
+./YunX-Desktop-*-x86_64.AppImage
+```
+
+若 FUSE 不可用，在 AppImage 路径后加 `--appimage-extract-and-run`。AppImage 仍会使用系统的图形、音频和浏览器原生依赖（如 GTK 3、NSS、GBM、ALSA）；中文显示依赖系统字体。FFmpeg/FFplay 不内置，使用发行版提供的版本并放在 PATH 上；没有它们时，应用会尝试内置播放器或 Java 合轨。Gopeed 可在应用内下载，也可导入官方 Linux amd64 Web 包。Linux 不提供 Windows 原生托盘、通知、浏览器 Cookie 一键导入；内嵌浏览器与手动粘贴 Cookie 仍可使用。替换 AppImage 不会删除默认保存在 `~/.yunx-desktop` 的应用数据。
+
+如果启动报 `Cannot create Linux GL context`，可在启动命令前加 `YUNXPC_RENDER_API=SOFTWARE`，改用软件渲染。
+
+### 构建与验证
+
+在 Linux x86_64（发布建议用 Ubuntu 22.04）安装完整的 JDK 17（含 `jpackage`），并确保 `curl` 和 `file` 可用：
+
+```bash
+./appimage-package.sh :desktop:test
+```
+
+产物是 `release/YunX-Desktop-<版本>-x86_64.AppImage` 及其 `.sha256` 文件。脚本用仓库的 Gradle Wrapper 生成应用目录，再下载并校验固定版本的 appimagetool。也可以用 `APPIMAGETOOL=/绝对路径/appimagetool` 指定本机可执行工具。GitHub Actions 的 **Linux AppImage** 工作流会构建并上传产物，且用 Xvfb 检查窗口、SQLite 以及内嵌 Chromium 能否启动。测试其他发行版时请复用同一个产物，而不是在每个发行版重新打包。
+
+## Windows 环境要求
 
 要求：Windows 10/11 x64。
 

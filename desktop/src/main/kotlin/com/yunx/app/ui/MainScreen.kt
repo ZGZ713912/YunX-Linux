@@ -873,6 +873,7 @@ fun MainScreen(
         if (UpdateChecker.compareVersions(release.tagName, current) <= 0) {
             return@LaunchedEffect
         }
+        if (!com.yunx.app.util.WindowsTitleBar.isWindows && release.appImageAsset() == null) return@LaunchedEffect
         // 强制更新不受「不再提示该版本」影响（用户之前忽略过也要拦）
         val mandatory = release.isMandatoryFor(current)
         if (!mandatory && AppContext.miscPrefs.get("ignored_version", null) == release.tagName) {

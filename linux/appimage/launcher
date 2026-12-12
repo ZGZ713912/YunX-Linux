@@ -1,0 +1,17 @@
+#!/bin/sh
+set -eu
+
+usr=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
+app=$usr/lib/app
+# 可在显卡驱动或虚拟显示器无法创建 OpenGL 上下文时手动切到软件渲染。
+render_option=
+if [ "${YUNXPC_RENDER_API:-}" = SOFTWARE ]; then
+    render_option=-Dskiko.renderApi=SOFTWARE
+fi
+exec "$usr/lib/runtime/bin/java" \
+    -Dfile.encoding=UTF-8 \
+    ${render_option:+"$render_option"} \
+    "-Dcompose.application.resources.dir=$app/resources" \
+    -Dcompose.application.configure.swing.globals=true \
+    "-Dskiko.library.path=$app" \
+    -cp "$app/*" com.yunx.app.MainKt "$@"

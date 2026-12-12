@@ -180,8 +180,8 @@ fun StorageSettingsPanel(
     // 默认位置（不受配置影响，用于判定预设）
     val defaultCacheDir = remember { File(AppContext.dataDir, "cache") }
     val defaultDbDir = remember { AppContext.dataDir }
-    val appCacheDir = remember { AppContext.appCacheDirPreset() }
-    val appDbDir = remember { AppContext.appDataDirPreset() }
+    val appCacheDir = remember { AppContext.appCacheDirPreset().takeUnless { System.getenv("YUNX_APPIMAGE") == "1" } }
+    val appDbDir = remember { AppContext.appDataDirPreset().takeUnless { System.getenv("YUNX_APPIMAGE") == "1" } }
 
     // 当前生效位置（重启后才变）与已配置位置（立刻持久化）
     val effectiveCacheDir = AppContext.cacheDir
@@ -718,12 +718,12 @@ private fun SectionCard(
 private fun PresetChips(
     configured: File,
     defaultDir: File,
-    appDir: File,
+    appDir: File?,
     onPick: (File) -> Unit,
     onPickCustom: () -> Unit
 ) {
     val current = when {
-        samePath(configured, appDir) -> StoragePreset.APP_DIR
+        appDir != null && samePath(configured, appDir) -> StoragePreset.APP_DIR
         samePath(configured, defaultDir) -> StoragePreset.DEFAULT
         else -> StoragePreset.CUSTOM
     }
@@ -738,11 +738,13 @@ private fun PresetChips(
             selected = current == StoragePreset.DEFAULT,
             modifier = Modifier.weight(1f)
         ) { onPick(defaultDir) }
-        PresetChip(
-            label = "应用目录",
-            selected = current == StoragePreset.APP_DIR,
-            modifier = Modifier.weight(1f)
-        ) { onPick(appDir) }
+        if (appDir != null) {
+            PresetChip(
+                label = "应用目录",
+                selected = current == StoragePreset.APP_DIR,
+                modifier = Modifier.weight(1f)
+            ) { onPick(appDir) }
+        }
         PresetChip(
             label = "自定义",
             selected = current == StoragePreset.CUSTOM,

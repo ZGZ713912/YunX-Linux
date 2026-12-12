@@ -59,8 +59,9 @@ fun UpdateDialog(
      */
     mandatory: Boolean = false
 ) {
-    val exeAsset = release.assets.firstOrNull { it.name.endsWith(".exe", true) }
-    val zipAsset = release.assets.firstOrNull { it.name.endsWith(".zip", true) }
+    val windows = com.yunx.app.util.WindowsTitleBar.isWindows
+    val primaryAsset = if (windows) release.assets.firstOrNull { it.name.endsWith(".exe", true) } else release.appImageAsset()
+    val zipAsset = release.assets.firstOrNull { windows && it.name.endsWith(".zip", true) }
     // 说明里的图片复用 README 的自研加载器（无 Coil，走 GitHubMirror 统一镜像加速）
     GitHubMarkdownImageTransformer.mirrorPrefix = GitHubMirror.activePrefix()
     // 紧凑字号：与 README 共用同一份排版（见 ui/theme/Type.kt）
@@ -169,9 +170,9 @@ fun UpdateDialog(
                 }
                 Spacer(modifier = Modifier.height(16.dp))
                 // 下载入口（安装版 / 便携版，各自可选镜像站）
-                if (exeAsset != null) {
+                if (primaryAsset != null) {
                     Button(
-                        onClick = { onDownloadAsset(exeAsset.downloadUrl, exeAsset.name) },
+                        onClick = { onDownloadAsset(primaryAsset.downloadUrl, primaryAsset.name) },
                         enabled = !downloading
                     ) {
                         if (downloading) {
@@ -188,12 +189,12 @@ fun UpdateDialog(
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("下载安装版 (.exe)")
+                            Text(if (windows) "下载安装版 (.exe)" else "下载 AppImage")
                         }
                     }
                     if (onDownloadMirrorAsset != null) {
-                        TextButton(onClick = { onDownloadMirrorAsset(exeAsset.downloadUrl, exeAsset.name) }) {
-                            Text("镜像站下载安装版", color = MaterialTheme.colorScheme.primary)
+                        TextButton(onClick = { onDownloadMirrorAsset(primaryAsset.downloadUrl, primaryAsset.name) }) {
+                            Text(if (windows) "镜像站下载安装版" else "镜像站下载 AppImage", color = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -226,9 +227,9 @@ fun UpdateDialog(
                         }
                     }
                 }
-                if (exeAsset == null && zipAsset == null) {
+                if (primaryAsset == null && zipAsset == null) {
                     Text(
-                        text = "该版本未提供安装包",
+                        text = if (windows) "该版本未提供安装包" else "该版本未提供 Linux x86_64 AppImage",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

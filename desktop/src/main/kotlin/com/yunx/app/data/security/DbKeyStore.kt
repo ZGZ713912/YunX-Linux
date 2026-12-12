@@ -1,6 +1,7 @@
 package com.yunx.app.data.security
 
 import com.yunx.app.util.Log
+import com.yunx.app.util.WindowsTitleBar
 import com.sun.jna.platform.win32.Advapi32Util
 import com.sun.jna.platform.win32.Crypt32Util
 import com.sun.jna.platform.win32.WinReg
@@ -35,7 +36,11 @@ enum class DbEncryptionLevel(val id: String, val label: String) {
     STRICTEST("strictest", "严格");
 
     /** 该档位在当前系统上是否可用（严格档需要 SQLCipher 原生库，暂未支持） */
-    val isSupported: Boolean get() = this != STRICTEST
+    val isSupported: Boolean get() = when (this) {
+        STRICTEST -> false
+        STRICT -> WindowsTitleBar.isWindows
+        else -> true
+    }
 
     /** 密钥是否绑定本机（换机器后凭证将无法解密，需重新登录） */
     val isMachineBound: Boolean get() = this == NORMAL || this == STRICT
@@ -186,9 +191,9 @@ object DbKeyStore {
     /**
      * 机器派生密钥：PBKDF2(机器指纹, salt)。
      *
-     * 指纹只用**开机即稳定、且不随账号改名而变**的三项：Windows MachineGuid（注册表，机器唯一）+ OS + 架构。
+     * 指纹只用**开机即稳定、且不随账号改名而变**的三项：机器 ID + OS + 架构。
      * ★ 刻意不掺用户名/计算机名：用户改一次计算机名就会解不开自己的凭证，代价远大于收益。
-     * 读不到 MachineGuid 时退回「主机名 + 用户名」（仍有绑定效果，但改名会失效，日志会记一条）。
+     * 读不到机器 ID 时不改用会变化的主机名或用户名，避免误判已有密钥损坏。
      */
     private fun machineKey(salt: ByteArray): SecretKeySpec {
         val spec = PBEKeySpec(machineFingerprint().toCharArray(), salt, PBKDF2_ITERATIONS, 256)
@@ -210,12 +215,15 @@ object DbKeyStore {
         append("yunx-desktop|")
         append(System.getProperty("os.name").orEmpty()).append('|')
         append(System.getProperty("os.arch").orEmpty()).append('|')
-        append(
-            machineGuid() ?: throw MachineFingerprintUnavailable(
-                "暂时读不到 MachineGuid，本次不做密钥解包（下次会重试）"
-            )
-        )
+        val machineId = if (isWindows()) machineGuid() else linuxMachineId()
+        append(machineId ?: throw MachineFingerprintUnavailable(
+            "暂时读不到本机机器 ID，本次不处理凭证密钥（下次会重试）"
+        ))
     }
+
+    private fun linuxMachineId(): String? = sequenceOf("/etc/machine-id", "/var/lib/dbus/machine-id")
+        .mapNotNull { path -> runCatching { File(path).readText().trim().lowercase() }.getOrNull() }
+        .firstOrNull { it.length == 32 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } && it.any { c -> c != '0' } }
 
     /** Windows MachineGuid（HKLM\SOFTWARE\Microsoft\Cryptography），普通用户可读 */
     private fun machineGuid(): String? = runCatching {
